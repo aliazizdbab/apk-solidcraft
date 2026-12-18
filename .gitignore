@@ -1,0 +1,20 @@
+# Signing secrets (NEVER commit)
+keystore/
+android-app/keystore.properties
+*.jks
+*.keystore
+
+# Local Android/Gradle artifacts
+android-app/local.properties
+android-app/.gradle/
+android-app/**/build/
+*.apk
+
+# Downloaded SolidCraft web bundle (247 MB WASM is fetched at build time / CI)
+android-app/app/src/main/assets/web/
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
