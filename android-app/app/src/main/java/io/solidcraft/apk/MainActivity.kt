@@ -285,6 +285,9 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.btnEsc).setOnClickListener {
             dispatchWebKey("Escape", "Escape", 27, false)
+            if (touchMode == "orbit" || touchMode == "pan" || touchMode == "zoom") {
+                setTouchMode("select", notifyJs = true)
+            }
         }
         findViewById<Button>(R.id.btnText).setOnClickListener {
             showNativeTextInputDialog()
@@ -294,7 +297,8 @@ class MainActivity : AppCompatActivity() {
             val next = when (touchMode) {
                 "select" -> "orbit"
                 "orbit" -> "pan"
-                "pan" -> "right"
+                "pan" -> "zoom"
+                "zoom" -> "right"
                 else -> "select"
             }
             setTouchMode(next, notifyJs = true)
@@ -435,6 +439,7 @@ class MainActivity : AppCompatActivity() {
         val label = when (mode) {
             "orbit" -> "لمس: دوران"
             "pan" -> "لمس: تحريك"
+            "zoom" -> "لمس: تكبير"
             "right" -> "لمس: يمين"
             else -> "لمس: تحديد"
         }
@@ -529,6 +534,9 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     lastBackPressMs = now
                     dispatchWebKey("Escape", "Escape", 27, false)
+                    if (touchMode == "orbit" || touchMode == "pan" || touchMode == "zoom") {
+                        setTouchMode("select", notifyJs = true)
+                    }
                     Toast.makeText(
                         this@MainActivity,
                         "تم إرسال Esc - اضغط رجوع مرة أخرى للخروج",

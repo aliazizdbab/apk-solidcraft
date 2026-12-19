@@ -9,8 +9,9 @@
     // =========================================================================
     const modState = { ctrl: false, alt: false, shift: false };
     let navForceShift = false;
-    let touchMode = 'select'; // 'select' | 'orbit' | 'pan' | 'right'
+    let touchMode = 'select'; // 'select' | 'orbit' | 'pan' | 'zoom' | 'right'
     let palmRejectionEnabled = true;
+    let pendingViewTool = null;
 
     function patchModifierGetter(proto, prop, stateKey) {
         if (!proto) return;
@@ -41,18 +42,31 @@
     }
 
     // =========================================================================
-    // 2) Keyboard & Dimension Input Injection (never touches the canvas)
+    // 2) Keyboard & Dimension Input Injection
+    //    eframe 0.37 listens for keydown/keyup on #solidcraft_canvas.
     // =========================================================================
+    function getCanvas(target) {
+        if (target && (target.id === 'solidcraft_canvas' || target.tagName === 'CANVAS')) {
+            return target;
+        }
+        return document.getElementById('solidcraft_canvas') || document.querySelector('canvas');
+    }
+
+    function isCanvasTarget(target) {
+        return target && (target.id === 'solidcraft_canvas' || target.tagName === 'CANVAS');
+    }
+
     function getKeyTarget() {
         const active = document.activeElement;
         if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
             return active;
         }
-        return document.getElementById('solidcraft_canvas') || document.querySelector('canvas') || window;
+        return getCanvas(null) || document.body;
     }
 
     function dispatchKeyEvent(type, key, code, keyCode, ctrl, alt, shift, explicitTarget) {
         const target = explicitTarget || getKeyTarget();
+        if (!target) return;
         const ev = new KeyboardEvent(type, {
             key: key,
             code: code,
@@ -167,8 +181,65 @@
         step();
     };
 
+    // =========================================================================
+    // 3) Native SolidCraft Touch Modes via window.solidcraft.execute("view.tool")
+    //    Leaves ALL normal finger touches, UI toolbars, menus, selection, and
+    //    2-finger pinch/zoom 100% native inside eframe & SolidCraft!
+    // =========================================================================
+    function modeToViewTool(mode) {
+        if (mode === 'orbit' || mode === 'pan' || mode === 'zoom') {
+            return mode;
+        }
+        return 'none';
+    }
+
+    let retryTimer = null;
+    function schedulePendingToolRetry() {
+        if (retryTimer !== null) return;
+        retryTimer = setInterval(function () {
+            if (pendingViewTool === null) {
+                clearInterval(retryTimer);
+                retryTimer = null;
+                return;
+            }
+            if (window.solidcraft && typeof window.solidcraft.execute === 'function') {
+                const tool = pendingViewTool;
+                pendingViewTool = null;
+                clearInterval(retryTimer);
+                retryTimer = null;
+                try {
+                    Promise.resolve(window.solidcraft.execute('view.tool', { tool: tool })).catch(function () {});
+                } catch (err) {}
+            }
+        }, 250);
+    }
+
+    function applyNativeViewTool(mode) {
+        const tool = modeToViewTool(mode);
+        if (window.solidcraft && typeof window.solidcraft.execute === 'function') {
+            pendingViewTool = null;
+            try {
+                Promise.resolve(window.solidcraft.execute('view.tool', { tool: tool })).catch(function () {});
+            } catch (err) {}
+        } else {
+            pendingViewTool = tool;
+            schedulePendingToolRetry();
+        }
+    }
+
+    window.addEventListener('TrunkApplicationStarted', function () {
+        if (pendingViewTool !== null) {
+            const tool = pendingViewTool;
+            pendingViewTool = null;
+            setTimeout(function () {
+                applyNativeViewTool(tool === 'none' ? 'select' : tool);
+            }, 350);
+        }
+    });
+
     window.__apkSetTouchMode = function (mode) {
         touchMode = mode || 'select';
+        applyNativeViewTool(touchMode);
     };
 
     window.__apkSetPalmRejection = function (enabled) {
@@ -186,31 +257,19 @@
         modState.alt = Boolean(alt);
         touchMode = mode || 'select';
         if (typeof palmReject === 'boolean') palmRejectionEnabled = palmReject;
+        applyNativeViewTool(touchMode);
     };
 
     // =========================================================================
-    // 3) Unified Dual Event Dispatcher
-    //    eframe 0.37 web reads MouseEvents (mousedown/mousemove/mouseup),
-    //    while SolidCraft's pointer_stream.rs & mouse_buttons.rs read PointerEvents.
+    // 4) Minimal Event Helpers (for one-shot Right-Click & S Pen only)
     // =========================================================================
-    let lastSyntheticMouseMs = 0;
+    let lastSyntheticMouseMoveMs = 0;
 
-    function getCanvas(target) {
-        if (target && (target.id === 'solidcraft_canvas' || target.tagName === 'CANVAS')) {
-            return target;
-        }
-        return document.getElementById('solidcraft_canvas') || document.querySelector('canvas');
-    }
-
-    function isCanvasTarget(target) {
-        return target && (target.id === 'solidcraft_canvas' || target.tagName === 'CANVAS');
-    }
-
-    function dispatchMouse(canvas, type, coords, button, buttons, forceShift) {
+    function dispatchMouseMove(canvas, coords, buttons, forceShift) {
         if (!canvas) return;
-        lastSyntheticMouseMs = performance.now();
-        const ev = new MouseEvent(type, {
-            button: button,
+        lastSyntheticMouseMoveMs = performance.now();
+        const ev = new MouseEvent('mousemove', {
+            button: 0,
             buttons: buttons,
             clientX: coords.clientX,
             clientY: coords.clientY,
@@ -229,11 +288,11 @@
         canvas.dispatchEvent(ev);
     }
 
-    function dispatchPointer(canvas, type, coords, button, buttons, forceShift, pointerType) {
+    function dispatchPointer(canvas, type, coords, button, buttons, forceShift) {
         if (!canvas) return;
         const ev = new PointerEvent(type, {
             pointerId: 1,
-            pointerType: pointerType || 'mouse',
+            pointerType: 'mouse',
             isPrimary: true,
             button: button,
             buttons: buttons,
@@ -271,159 +330,94 @@
         canvas.dispatchEvent(ctxEv);
     }
 
-    function beginOrbitDrag(canvas, coords) {
-        navForceShift = true;
-        if (!modState.shift) {
-            dispatchKeyEvent('keydown', 'Shift', 'ShiftLeft', 16, false, false, true, window);
+    // Only suppress delayed browser compatibility mousemove right after synthetic mousemove
+    window.addEventListener('mousemove', function (e) {
+        if (e.__apkSynthetic || !isCanvasTarget(e.target)) return;
+        if (performance.now() - lastSyntheticMouseMoveMs < 200) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
         }
-        dispatchPointer(canvas, 'pointermove', coords, -1, 0, true, 'mouse');
-        dispatchMouse(canvas, 'mousemove', coords, 0, 0, true);
-        dispatchPointer(canvas, 'pointerdown', coords, 1, 4, true, 'mouse');
-        dispatchMouse(canvas, 'mousedown', coords, 1, 4, true);
-    }
-
-    function moveOrbitDrag(canvas, coords) {
-        dispatchPointer(canvas, 'pointermove', coords, -1, 4, true, 'mouse');
-        dispatchMouse(canvas, 'mousemove', coords, 0, 4, true);
-    }
-
-    function endOrbitDrag(canvas, coords) {
-        dispatchPointer(canvas, 'pointerup', coords, 1, 0, true, 'mouse');
-        dispatchMouse(canvas, 'mouseup', coords, 1, 0, true);
-        navForceShift = false;
-        if (!modState.shift) {
-            dispatchKeyEvent('keyup', 'Shift', 'ShiftLeft', 16, false, false, false, window);
-        }
-    }
-
-    function beginPanDrag(canvas, coords) {
-        // Fusion default preset: bare Middle Drag (NO Shift) = Pan
-        dispatchPointer(canvas, 'pointermove', coords, -1, 0, false, 'mouse');
-        dispatchMouse(canvas, 'mousemove', coords, 0, 0, false);
-        dispatchPointer(canvas, 'pointerdown', coords, 1, 4, false, 'mouse');
-        dispatchMouse(canvas, 'mousedown', coords, 1, 4, false);
-    }
-
-    function movePanDrag(canvas, coords) {
-        dispatchPointer(canvas, 'pointermove', coords, -1, 4, false, 'mouse');
-        dispatchMouse(canvas, 'mousemove', coords, 0, 4, false);
-    }
-
-    function endPanDrag(canvas, coords) {
-        dispatchPointer(canvas, 'pointerup', coords, 1, 0, false, 'mouse');
-        dispatchMouse(canvas, 'mouseup', coords, 1, 0, false);
-    }
-
-    // Suppress Chromium's delayed compatibility MouseEvents after our synthetic ones
-    for (const mouseType of ['mousedown', 'mousemove', 'mouseup']) {
-        window.addEventListener(mouseType, function (e) {
-            if (e.__apkSynthetic) return;
-            if (!isCanvasTarget(e.target)) return;
-            if (performance.now() - lastSyntheticMouseMs < 450) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-            }
-        }, true);
-    }
+    }, true);
 
     // =========================================================================
-    // 4) S Pen (Galaxy S23 Ultra) + 1-Finger Touch Modes + 2-Finger Pinch-Zoom
+    // 5) One-Shot Right-Click & S Pen (Galaxy S23 Ultra) Handler
+    //    KEY FIX: suppressTouchUntilEnd / suppressPenTouchUntilEnd are cleared
+    //    ONLY inside touchend/touchcancel (plus safety timeout), so Chromium's
+    //    touchend fired AFTER pointerup NEVER leaks into eframe!
     // =========================================================================
-    let activeTouchPointerId = null;
-    let activeTouchModeAtStart = null;
-    let activeTouchCoords = { clientX: 0, clientY: 0, screenX: 0, screenY: 0 };
-    let activeTouchCount = 0;
-    let multiTouchActive = false;
+    let rightClickPointerId = null;
+    let suppressTouchUntilEnd = false;
+    let touchSafetyTimer = null;
 
     let lastPenTimeMs = -10000;
     let penDown = false;
-    let penBarrelSession = null; // { startX, startY, orbiting, canvas }
+    let suppressPenTouchUntilEnd = false;
+    let penSafetyTimer = null;
+    let penBarrelSession = null; // { startX, startY, screenX, screenY, orbiting, canvas }
 
-    function cancelActiveTouchDrag(coords) {
-        if (activeTouchPointerId === null) return;
-        const canvas = getCanvas(null);
-        const mode = activeTouchModeAtStart;
-        const c = coords || activeTouchCoords;
-        activeTouchPointerId = null;
-        activeTouchModeAtStart = null;
-        if (!canvas) return;
-        if (mode === 'orbit') {
-            endOrbitDrag(canvas, c);
-        } else if (mode === 'pan') {
-            endPanDrag(canvas, c);
-        } else if (mode === 'select') {
-            dispatchPointer(canvas, 'pointerup', c, 0, 0, false, 'mouse');
-            dispatchMouse(canvas, 'mouseup', c, 0, 0, false);
-        } else if (mode === 'right') {
-            dispatchPointer(canvas, 'pointerup', c, 2, 0, false, 'mouse');
-            dispatchMouse(canvas, 'mouseup', c, 2, 0, false);
-        }
+    function armTouchSafetyClear(ms) {
+        if (touchSafetyTimer !== null) clearTimeout(touchSafetyTimer);
+        touchSafetyTimer = setTimeout(function () {
+            suppressTouchUntilEnd = false;
+            touchSafetyTimer = null;
+        }, ms);
     }
 
-    // Touch events: block duplicate S Pen TouchEvents and 1-finger touches handled synthetically,
-    // while keeping 2-finger pinch/zoom and pan completely native for SolidCraft.
-    window.addEventListener('touchstart', function (e) {
-        activeTouchCount = e.touches.length;
+    function armPenSafetyClear(ms) {
+        if (penSafetyTimer !== null) clearTimeout(penSafetyTimer);
+        penSafetyTimer = setTimeout(function () {
+            suppressPenTouchUntilEnd = false;
+            penSafetyTimer = null;
+        }, ms);
+    }
+
+    function shouldBlockTouchEvent(e) {
+        if (suppressPenTouchUntilEnd || penDown) return true;
+        if (suppressTouchUntilEnd || rightClickPointerId !== null) return true;
+        if (e.touches.length === 1 && (performance.now() - lastPenTimeMs < 60)) return true;
+        return false;
+    }
+
+    function handleTouchCapture(e) {
         if (!isCanvasTarget(e.target)) return;
-
-        // S Pen fires duplicate TouchEvents on Android Chromium without Safari's touchType="stylus"
-        if (penDown || (performance.now() - lastPenTimeMs < 80 && e.touches.length === 1)) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            return;
-        }
-
-        if (e.touches.length >= 2) {
-            multiTouchActive = true;
-            cancelActiveTouchDrag(null);
-            return;
-        }
-
-        if (!multiTouchActive && e.touches.length === 1) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-        }
-    }, { capture: true, passive: false });
-
-    window.addEventListener('touchmove', function (e) {
-        activeTouchCount = e.touches.length;
-        if (!isCanvasTarget(e.target)) return;
-
-        if (penDown || (performance.now() - lastPenTimeMs < 80 && e.touches.length === 1)) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            return;
-        }
-
-        if (multiTouchActive || e.touches.length >= 2) {
-            return;
-        }
+        if (!shouldBlockTouchEvent(e)) return;
 
         e.preventDefault();
         e.stopImmediatePropagation();
-    }, { capture: true, passive: false });
 
-    function onTouchEndOrCancel(e) {
-        activeTouchCount = e.touches.length;
-        if (e.touches.length === 0) {
-            const wasMulti = multiTouchActive;
-            multiTouchActive = false;
-            if (isCanvasTarget(e.target) && !wasMulti && (penDown || activeTouchPointerId !== null)) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-            }
-            return;
-        }
-        if (isCanvasTarget(e.target) && penDown) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
+        if ((e.type === 'touchend' || e.type === 'touchcancel') && e.touches.length === 0) {
+            if (penSafetyTimer !== null) { clearTimeout(penSafetyTimer); penSafetyTimer = null; }
+            if (touchSafetyTimer !== null) { clearTimeout(touchSafetyTimer); touchSafetyTimer = null; }
+            suppressPenTouchUntilEnd = false;
+            suppressTouchUntilEnd = false;
         }
     }
 
-    window.addEventListener('touchend', onTouchEndOrCancel, { capture: true, passive: false });
-    window.addEventListener('touchcancel', onTouchEndOrCancel, { capture: true, passive: false });
+    window.addEventListener('touchstart', handleTouchCapture, { capture: true, passive: false });
+    window.addEventListener('touchmove', handleTouchCapture, { capture: true, passive: false });
+    window.addEventListener('touchend', handleTouchCapture, { capture: true, passive: false });
+    window.addEventListener('touchcancel', handleTouchCapture, { capture: true, passive: false });
 
-    // PointerDown: handle S Pen + 1-finger touch modes
+    function beginBarrelOrbit(canvas, coords) {
+        navForceShift = true;
+        dispatchKeyEvent('keydown', 'Shift', 'ShiftLeft', 16, false, false, true, canvas);
+        dispatchMouseMove(canvas, coords, 0, true);
+        dispatchPointer(canvas, 'pointerdown', coords, 1, 4, true);
+    }
+
+    function moveBarrelOrbit(canvas, coords) {
+        dispatchPointer(canvas, 'pointermove', coords, -1, 4, true);
+        dispatchMouseMove(canvas, coords, 4, true);
+    }
+
+    function endBarrelOrbit(canvas, coords) {
+        dispatchPointer(canvas, 'pointerup', coords, 1, 0, true);
+        navForceShift = false;
+        if (!modState.shift) {
+            dispatchKeyEvent('keyup', 'Shift', 'ShiftLeft', 16, false, false, false, canvas);
+        }
+    }
+
     window.addEventListener('pointerdown', function (e) {
         if (e.__apkSynthetic || !isCanvasTarget(e.target)) return;
         const canvas = e.target;
@@ -432,7 +426,8 @@
         if (e.pointerType === 'pen') {
             lastPenTimeMs = performance.now();
             penDown = true;
-            cancelActiveTouchDrag(null);
+            suppressPenTouchUntilEnd = true;
+            if (penSafetyTimer !== null) { clearTimeout(penSafetyTimer); penSafetyTimer = null; }
 
             const isBarrel = penBarrelFromAndroid ||
                 (e.buttons & 2) !== 0 ||
@@ -454,56 +449,35 @@
                 return;
             }
 
-            // Normal S Pen tip: let native PointerEvent (pressure/tilt) pass to pointer_stream.rs,
-            // and mirror MouseEvent so eframe moves cursor & presses primary button immediately.
-            dispatchMouse(canvas, 'mousemove', e, 0, 0, false);
-            dispatchMouse(canvas, 'mousedown', e, 0, 1, false);
+            // Normal S Pen tip: let native PointerEvent pass to BOTH pointer_stream.rs
+            // AND eframe's install_pointerdown (no duplicate mousedown!).
             return;
         }
 
         // ---- Finger / Palm Touch ----
         if (e.pointerType !== 'touch') return;
 
-        // JS-layer Palm Rejection
-        if (palmRejectionEnabled && (penDown || (activeTouchCount <= 1 && performance.now() - lastPenTimeMs < 450))) {
+        // JS-layer Palm Rejection when S Pen is active
+        if (palmRejectionEnabled && (penDown || suppressPenTouchUntilEnd || (performance.now() - lastPenTimeMs < 450))) {
+            suppressTouchUntilEnd = true;
+            armTouchSafetyClear(400);
             e.preventDefault();
             e.stopImmediatePropagation();
             return;
         }
 
-        // Multi-touch pinch/zoom passes through to SolidCraft
-        if (multiTouchActive || activeTouchCount > 1) return;
-
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        activeTouchPointerId = e.pointerId;
-        activeTouchModeAtStart = touchMode;
-        activeTouchCoords = {
-            clientX: e.clientX,
-            clientY: e.clientY,
-            screenX: e.screenX,
-            screenY: e.screenY
-        };
-
-        if (touchMode === 'orbit') {
-            beginOrbitDrag(canvas, e);
-        } else if (touchMode === 'pan') {
-            beginPanDrag(canvas, e);
-        } else if (touchMode === 'right') {
-            dispatchPointer(canvas, 'pointermove', e, -1, 0, false, 'mouse');
-            dispatchMouse(canvas, 'mousemove', e, 0, 0, false);
-            dispatchPointer(canvas, 'pointerdown', e, 2, 2, false, 'mouse');
-            dispatchMouse(canvas, 'mousedown', e, 2, 2, false);
-        } else {
-            // 'select' mode: full dual PointerEvent + MouseEvent
-            dispatchPointer(canvas, 'pointermove', e, -1, 0, false, 'mouse');
-            dispatchMouse(canvas, 'mousemove', e, 0, 0, false);
-            dispatchPointer(canvas, 'pointerdown', e, 0, 1, false, 'mouse');
-            dispatchMouse(canvas, 'mousedown', e, 0, 1, false);
+        // One-shot Right-Click mode ONLY; all other modes stay 100% native!
+        if (touchMode === 'right' && e.isPrimary) {
+            rightClickPointerId = e.pointerId;
+            suppressTouchUntilEnd = true;
+            if (touchSafetyTimer !== null) { clearTimeout(touchSafetyTimer); touchSafetyTimer = null; }
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            dispatchMouseMove(canvas, e, 0, false);
+            dispatchPointer(canvas, 'pointerdown', e, 2, 2, false);
         }
     }, true);
 
-    // PointerMove: handle S Pen Air View hover, barrel orbit drag, tip drag, and 1-finger drag
     window.addEventListener('pointermove', function (e) {
         if (e.__apkSynthetic) return;
 
@@ -518,54 +492,38 @@
                 if (!penBarrelSession.orbiting) {
                     const dx = e.clientX - penBarrelSession.startX;
                     const dy = e.clientY - penBarrelSession.startY;
-                    if (dx * dx + dy * dy > 36) { // > 6px deadzone
+                    if (dx * dx + dy * dy > 36) {
                         penBarrelSession.orbiting = true;
-                        beginOrbitDrag(penBarrelSession.canvas, {
+                        beginBarrelOrbit(penBarrelSession.canvas, {
                             clientX: penBarrelSession.startX,
                             clientY: penBarrelSession.startY,
                             screenX: penBarrelSession.screenX,
                             screenY: penBarrelSession.screenY
                         });
-                        moveOrbitDrag(penBarrelSession.canvas, e);
+                        moveBarrelOrbit(penBarrelSession.canvas, e);
                     }
                 } else {
-                    moveOrbitDrag(penBarrelSession.canvas, e);
+                    moveBarrelOrbit(penBarrelSession.canvas, e);
                 }
                 return;
             }
 
             if (e.buttons === 0) {
-                // Air View hover on S23 Ultra: let native PointerEvent pass through,
-                // and mirror mousemove so faces/edges highlight & snap previews show.
-                dispatchMouse(canvas, 'mousemove', e, 0, 0, false);
+                // Air View hover: mirror mousemove so edges/faces highlight & snaps show
+                dispatchMouseMove(canvas, e, 0, false);
             } else if ((e.buttons & 1) !== 0) {
-                dispatchMouse(canvas, 'mousemove', e, 0, 1, false);
+                // S Pen dragging: mirror mousemove so eframe tracks tip smoothly when TouchEvents are blocked
+                dispatchMouseMove(canvas, e, 1, false);
             }
             return;
         }
 
-        // ---- 1-Finger Synthetic Drag ----
-        if (activeTouchPointerId === null || e.pointerId !== activeTouchPointerId) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        activeTouchCoords = {
-            clientX: e.clientX,
-            clientY: e.clientY,
-            screenX: e.screenX,
-            screenY: e.screenY
-        };
-        const canvas = getCanvas(e.target);
-
-        if (activeTouchModeAtStart === 'orbit') {
-            moveOrbitDrag(canvas, e);
-        } else if (activeTouchModeAtStart === 'pan') {
-            movePanDrag(canvas, e);
-        } else if (activeTouchModeAtStart === 'right') {
-            dispatchPointer(canvas, 'pointermove', e, -1, 2, false, 'mouse');
-            dispatchMouse(canvas, 'mousemove', e, 2, 2, false);
-        } else {
-            dispatchPointer(canvas, 'pointermove', e, -1, 1, false, 'mouse');
-            dispatchMouse(canvas, 'mousemove', e, 0, 1, false);
+        // ---- One-shot Right-Click pointermove ----
+        if (rightClickPointerId !== null && e.pointerId === rightClickPointerId) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            dispatchPointer(getCanvas(e.target), 'pointermove', e, -1, 2, false);
+            dispatchMouseMove(getCanvas(e.target), e, 2, false);
         }
     }, true);
 
@@ -575,7 +533,7 @@
         // ---- S Pen ----
         if (e.pointerType === 'pen' && (penDown || penBarrelSession || isCanvasTarget(e.target))) {
             lastPenTimeMs = performance.now();
-            const canvas = getCanvas(e.target);
+            armPenSafetyClear(250);
 
             if (penBarrelSession) {
                 e.preventDefault();
@@ -584,15 +542,11 @@
                 penBarrelSession = null;
                 penDown = false;
                 if (session.orbiting) {
-                    endOrbitDrag(session.canvas, e);
+                    endBarrelOrbit(session.canvas, e);
                 } else {
-                    // Quick tap while holding S Pen button = Right-Click context menu
-                    dispatchPointer(session.canvas, 'pointermove', e, -1, 0, false, 'mouse');
-                    dispatchMouse(session.canvas, 'mousemove', e, 0, 0, false);
-                    dispatchPointer(session.canvas, 'pointerdown', e, 2, 2, false, 'mouse');
-                    dispatchMouse(session.canvas, 'mousedown', e, 2, 2, false);
-                    dispatchPointer(session.canvas, 'pointerup', e, 2, 0, false, 'mouse');
-                    dispatchMouse(session.canvas, 'mouseup', e, 2, 0, false);
+                    dispatchMouseMove(session.canvas, e, 0, false);
+                    dispatchPointer(session.canvas, 'pointerdown', e, 2, 2, false);
+                    dispatchPointer(session.canvas, 'pointerup', e, 2, 0, false);
                     dispatchContextMenu(session.canvas, e);
                 }
                 return;
@@ -600,35 +554,24 @@
 
             if (penDown) {
                 penDown = false;
-                dispatchMouse(canvas, 'mouseup', e, 0, 0, false);
+                // Let native pointerup pass directly to eframe's install_pointerup!
             }
             return;
         }
 
-        // ---- 1-Finger Synthetic Drag ----
-        if (activeTouchPointerId === null || e.pointerId !== activeTouchPointerId) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const mode = activeTouchModeAtStart;
-        activeTouchPointerId = null;
-        activeTouchModeAtStart = null;
-        const canvas = getCanvas(e.target);
-
-        if (mode === 'orbit') {
-            endOrbitDrag(canvas, e);
-        } else if (mode === 'pan') {
-            endPanDrag(canvas, e);
-        } else if (mode === 'right') {
-            dispatchPointer(canvas, 'pointerup', e, 2, 0, false, 'mouse');
-            dispatchMouse(canvas, 'mouseup', e, 2, 0, false);
+        // ---- One-shot Right-Click pointerup/cancel ----
+        if (rightClickPointerId !== null && e.pointerId === rightClickPointerId) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            rightClickPointerId = null;
+            armTouchSafetyClear(400);
+            const canvas = getCanvas(e.target);
+            dispatchPointer(canvas, 'pointerup', e, 2, 0, false);
             dispatchContextMenu(canvas, e);
             touchMode = 'select';
             if (window.AndroidBridge && window.AndroidBridge.onTouchModeChanged) {
                 window.AndroidBridge.onTouchModeChanged('select');
             }
-        } else {
-            dispatchPointer(canvas, 'pointerup', e, 0, 0, false, 'mouse');
-            dispatchMouse(canvas, 'mouseup', e, 0, 0, false);
         }
     }
 
@@ -636,7 +579,7 @@
     window.addEventListener('pointercancel', endPointer, true);
 
     // =========================================================================
-    // 5) Blob / Data File Export Bridge to Android Storage Access Framework
+    // 6) Blob / Data File Export Bridge to Android Storage Access Framework
     // =========================================================================
     const origClick = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () {
