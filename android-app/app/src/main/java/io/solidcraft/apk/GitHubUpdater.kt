@@ -38,7 +38,7 @@ class GitHubUpdater(private val activity: Activity) {
                 if (release == null) {
                     if (!silent) {
                         activity.runOnUiThread {
-                            Toast.makeText(activity, "No releases found on GitHub.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, "لم يتم العثور على إصدارات في GitHub.", Toast.LENGTH_SHORT).show()
                         }
                     }
                     return@execute
@@ -55,7 +55,7 @@ class GitHubUpdater(private val activity: Activity) {
                     activity.runOnUiThread {
                         Toast.makeText(
                             activity,
-                            "APK solidcraft v$current is up to date.",
+                            "التطبيق محدث لآخر إصدار (v$current).",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -65,7 +65,7 @@ class GitHubUpdater(private val activity: Activity) {
                     activity.runOnUiThread {
                         Toast.makeText(
                             activity,
-                            "Update check failed (offline or GitHub unreachable).",
+                            "تعذر التحقق من التحديثات (لا يوجد اتصال بالإنترنت).",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -117,8 +117,8 @@ class GitHubUpdater(private val activity: Activity) {
             ""
         }
         val summary = buildString {
-            append("New version v${release.version} is available (current: v$currentVersion).")
-            if (sizeMb.isNotEmpty()) append("\nSize: $sizeMb")
+            append("يتوفر إصدار جديد v${release.version} (الحالي: v$currentVersion).")
+            if (sizeMb.isNotEmpty()) append("\nالحجم: $sizeMb")
             if (release.notes.isNotBlank()) {
                 append("\n\n")
                 append(release.notes.take(600))
@@ -126,12 +126,12 @@ class GitHubUpdater(private val activity: Activity) {
         }
 
         AlertDialog.Builder(activity)
-            .setTitle("Update Available")
+            .setTitle("تحديث متوفر")
             .setMessage(summary)
-            .setPositiveButton("Update Now") { _, _ ->
+            .setPositiveButton("تحديث الآن") { _, _ ->
                 downloadAndInstall(release)
             }
-            .setNegativeButton("Later", null)
+            .setNegativeButton("لاحقاً", null)
             .show()
     }
 
@@ -144,7 +144,7 @@ class GitHubUpdater(private val activity: Activity) {
             setPadding(pad, pad, pad, pad)
         }
         val statusText = TextView(activity).apply {
-            text = "Downloading ${release.apkName}..."
+            text = "جاري تحميل ${release.apkName}..."
         }
         val progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = release.sizeBytes <= 0
@@ -154,10 +154,10 @@ class GitHubUpdater(private val activity: Activity) {
         container.addView(progressBar)
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("Downloading Update v${release.version}")
+            .setTitle("جاري تحميل التحديث v${release.version}")
             .setView(container)
             .setCancelable(false)
-            .setNegativeButton("Cancel") { _, _ ->
+            .setNegativeButton("إلغاء") { _, _ ->
                 cancelled.set(true)
             }
             .show()
@@ -166,7 +166,6 @@ class GitHubUpdater(private val activity: Activity) {
             val updatesDir = File(activity.cacheDir, "updates").apply { mkdirs() }
             val outFile = File(updatesDir, "update-${release.version}.apk")
             try {
-                // Clean older update APKs
                 updatesDir.listFiles()?.forEach { if (it != outFile) it.delete() }
 
                 val conn = (URL(release.downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -209,7 +208,7 @@ class GitHubUpdater(private val activity: Activity) {
                                         progressBar.progress = pct
                                         statusText.text = String.format("%.1f / %.1f MB (%d%%)", dlMb, totMb, pct)
                                     } else {
-                                        statusText.text = String.format("%.1f MB downloaded...", dlMb)
+                                        statusText.text = String.format("تم تحميل %.1f MB...", dlMb)
                                     }
                                 }
                             }
@@ -227,7 +226,7 @@ class GitHubUpdater(private val activity: Activity) {
                 if (!cancelled.get()) {
                     activity.runOnUiThread {
                         dialog.dismiss()
-                        Toast.makeText(activity, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, "فشل التحميل: ${e.message}", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -239,16 +238,16 @@ class GitHubUpdater(private val activity: Activity) {
             !activity.packageManager.canRequestPackageInstalls()
         ) {
             AlertDialog.Builder(activity)
-                .setTitle("Allow App Updates")
-                .setMessage("Please allow \"APK solidcraft\" to install updates from this source, then tap Update again.")
-                .setPositiveButton("Open Settings") { _, _ ->
+                .setTitle("السماح بتثبيت التحديثات")
+                .setMessage("يرجى السماح لتطبيق \"APK solidcraft\" بتثبيت التحديثات من هذا المصدر، ثم اضغط تحديث مرة أخرى.")
+                .setPositiveButton("فتح الإعدادات") { _, _ ->
                     val intent = Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:${activity.packageName}")
                     )
                     activity.startActivity(intent)
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton("إلغاء", null)
                 .show()
             return
         }

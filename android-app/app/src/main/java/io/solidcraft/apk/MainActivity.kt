@@ -9,7 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import android.view.View
-import android.view.inputmethod.InputMethodManager
+import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -20,17 +20,20 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
-import java.io.ByteArrayInputStream
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
@@ -39,6 +42,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var hudToolsScroll: HorizontalScrollView
     private lateinit var btnHudToggle: Button
+    private lateinit var numpadPanel: LinearLayout
+    private lateinit var btnCtrl: Button
+    private lateinit var btnShift: Button
+    private lateinit var btnAlt: Button
+    private lateinit var btnNumpad: Button
+    private lateinit var btnTouchMode: Button
     private lateinit var updater: GitHubUpdater
 
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
@@ -46,6 +55,11 @@ class MainActivity : AppCompatActivity() {
     private var isImmersive = true
     private var isLandscapeLocked = false
     private var lastBackPressMs = 0L
+
+    private var ctrlActive = false
+    private var shiftActive = false
+    private var altActive = false
+    private var touchMode = "select"
 
     private val openFileLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -86,9 +100,9 @@ class MainActivity : AppCompatActivity() {
                     contentResolver.openOutputStream(destUri)?.use { out ->
                         srcFile.inputStream().use { input -> input.copyTo(out) }
                     }
-                    Toast.makeText(this, "Saved: ${srcFile.name}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "تم الحفظ: ${srcFile.name}", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Save failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "فشل الحفظ: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -104,6 +118,12 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.webView)
         hudToolsScroll = findViewById(R.id.hudToolsScroll)
         btnHudToggle = findViewById(R.id.btnHudToggle)
+        numpadPanel = findViewById(R.id.numpadPanel)
+        btnCtrl = findViewById(R.id.btnCtrl)
+        btnShift = findViewById(R.id.btnShift)
+        btnAlt = findViewById(R.id.btnAlt)
+        btnNumpad = findViewById(R.id.btnNumpad)
+        btnTouchMode = findViewById(R.id.btnTouchMode)
 
         val root = findViewById<View>(R.id.rootContainer)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -116,6 +136,7 @@ class MainActivity : AppCompatActivity() {
 
         applySystemBars()
         setupHudControls()
+        setupNumpadControls()
         setupWebView()
         setupBackNavigation()
 
@@ -139,6 +160,7 @@ class MainActivity : AppCompatActivity() {
         with(webView.settings) {
             javaScriptEnabled = true
             domStorageEnabled = true
+            @Suppress("DEPRECATION")
             databaseEnabled = true
             useWideViewPort = true
             loadWithOverviewMode = true
@@ -174,7 +196,6 @@ class MainActivity : AppCompatActivity() {
                 if (url.host == APP_DOMAIN) {
                     return false
                 }
-                // Open external documentation/links in system browser
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, url))
                     true
@@ -185,7 +206,11 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                injectAndroidEnhancements()
+                // android-input-bridge.js is loaded before WASM; only sync current HUD state here.
+                webView.evaluateJavascript(
+                    "window.__apkSyncState && window.__apkSyncState($ctrlActive, $shiftActive, $altActive, ${JSONObject.quote(touchMode)});",
+                    null
+                )
             }
         }
 
@@ -220,63 +245,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun injectAndroidEnhancements() {
-        val js = """
-            (function() {
-                if (window.__apkSolidcraftInjected) return;
-                window.__apkSolidcraftInjected = true;
-
-                // 1) Intercept blob/data <a download> exports and route them to Android Storage Access Framework
-                const origClick = HTMLAnchorElement.prototype.click;
-                HTMLAnchorElement.prototype.click = function() {
-                    try {
-                        const href = this.getAttribute('href') || '';
-                        const download = this.getAttribute('download');
-                        if (download !== null && (href.startsWith('blob:') || href.startsWith('data:'))) {
-                            const filename = download || 'solidcraft-export.bin';
-                            fetch(href)
-                                .then(r => r.blob())
-                                .then(blob => {
-                                    const reader = new FileReader();
-                                    reader.onloadend = () => {
-                                        const res = String(reader.result || '');
-                                        const idx = res.indexOf(',');
-                                        const b64 = idx >= 0 ? res.slice(idx + 1) : res;
-                                        window.AndroidBridge.exportFile(filename, blob.type || 'application/octet-stream', b64);
-                                    };
-                                    reader.readAsDataURL(blob);
-                                })
-                                .catch(() => origClick.apply(this, arguments));
-                            return;
-                        }
-                    } catch (e) {}
-                    return origClick.apply(this, arguments);
-                };
-
-                // 2) Helper to dispatch keyboard shortcuts from the floating Android touch HUD
-                window.__apkDispatchKey = function(key, code, keyCode, ctrl) {
-                    const target = document.querySelector('canvas') || document.activeElement || window;
-                    const opts = {
-                        key: key,
-                        code: code,
-                        keyCode: keyCode,
-                        which: keyCode,
-                        ctrlKey: !!ctrl,
-                        bubbles: true,
-                        cancelable: true
-                    };
-                    target.dispatchEvent(new KeyboardEvent('keydown', opts));
-                    target.dispatchEvent(new KeyboardEvent('keyup', opts));
-                };
-            })();
-        """.trimIndent()
-        webView.evaluateJavascript(js, null)
-    }
-
     private fun setupHudControls() {
         btnHudToggle.setOnClickListener {
             hudToolsScroll.visibility =
                 if (hudToolsScroll.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+
+        btnCtrl.setOnClickListener { toggleModifier("ctrl") }
+        btnShift.setOnClickListener { toggleModifier("shift") }
+        btnAlt.setOnClickListener { toggleModifier("alt") }
+
+        btnNumpad.setOnClickListener {
+            val show = numpadPanel.visibility != View.VISIBLE
+            numpadPanel.visibility = if (show) View.VISIBLE else View.GONE
+            btnNumpad.setBackgroundColor(if (show) COLOR_ACTIVE_AMBER else Color.TRANSPARENT)
+            updateHudToggleBadge()
+        }
+
+        findViewById<Button>(R.id.btnTab).setOnClickListener {
+            dispatchWebKey("Tab", "Tab", 9, false)
+        }
+        findViewById<Button>(R.id.btnEnter).setOnClickListener {
+            dispatchWebKey("Enter", "Enter", 13, false)
+        }
+        findViewById<Button>(R.id.btnEsc).setOnClickListener {
+            dispatchWebKey("Escape", "Escape", 27, false)
+        }
+        findViewById<Button>(R.id.btnText).setOnClickListener {
+            showNativeTextInputDialog()
+        }
+
+        btnTouchMode.setOnClickListener {
+            val next = when (touchMode) {
+                "select" -> "orbit"
+                "orbit" -> "pan"
+                "pan" -> "right"
+                else -> "select"
+            }
+            setTouchMode(next, notifyJs = true)
         }
 
         findViewById<Button>(R.id.btnUndo).setOnClickListener {
@@ -285,16 +291,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnRedo).setOnClickListener {
             dispatchWebKey("y", "KeyY", 89, true)
         }
-        findViewById<Button>(R.id.btnEsc).setOnClickListener {
-            dispatchWebKey("Escape", "Escape", 27, false)
-        }
         findViewById<Button>(R.id.btnDel).setOnClickListener {
             dispatchWebKey("Delete", "Delete", 46, false)
         }
-        findViewById<Button>(R.id.btnKeyboard).setOnClickListener {
-            webView.requestFocus()
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
+        findViewById<Button>(R.id.btnZoomIn).setOnClickListener {
+            dispatchWebKey("=", "Equal", 187, true)
+        }
+        findViewById<Button>(R.id.btnZoomOut).setOnClickListener {
+            dispatchWebKey("-", "Minus", 189, true)
         }
         findViewById<Button>(R.id.btnRotate).setOnClickListener {
             isLandscapeLocked = !isLandscapeLocked
@@ -305,7 +309,7 @@ class MainActivity : AppCompatActivity() {
             }
             Toast.makeText(
                 this,
-                if (isLandscapeLocked) "Landscape locked" else "Auto-rotate enabled",
+                if (isLandscapeLocked) "قفل الوضع الأفقي" else "تدوير تلقائي",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -314,14 +318,167 @@ class MainActivity : AppCompatActivity() {
             applySystemBars()
         }
         findViewById<Button>(R.id.btnUpdate).setOnClickListener {
-            Toast.makeText(this, "Checking GitHub for updates...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "جاري التحقق من التحديثات...", Toast.LENGTH_SHORT).show()
             updater.checkForUpdates(silent = false)
+        }
+
+        updateHudToggleBadge()
+    }
+
+    private fun setupNumpadControls() {
+        val charButtons = listOf(
+            R.id.numBtn0 to "0",
+            R.id.numBtn1 to "1",
+            R.id.numBtn2 to "2",
+            R.id.numBtn3 to "3",
+            R.id.numBtn4 to "4",
+            R.id.numBtn5 to "5",
+            R.id.numBtn6 to "6",
+            R.id.numBtn7 to "7",
+            R.id.numBtn8 to "8",
+            R.id.numBtn9 to "9",
+            R.id.numBtnDot to ".",
+            R.id.numBtnMinus to "-",
+            R.id.numBtnPlus to "+",
+            R.id.numBtnMul to "*",
+            R.id.numBtnDiv to "/",
+            R.id.numBtnLParen to "(",
+            R.id.numBtnRParen to ")"
+        )
+        for ((id, text) in charButtons) {
+            findViewById<Button>(id).setOnClickListener {
+                typeWebText(text)
+            }
+        }
+
+        findViewById<Button>(R.id.numBtnBack).setOnClickListener {
+            dispatchWebKey("Backspace", "Backspace", 8, false)
+        }
+        findViewById<Button>(R.id.numBtnTab).setOnClickListener {
+            dispatchWebKey("Tab", "Tab", 9, false)
+        }
+        findViewById<Button>(R.id.numBtnEnter).setOnClickListener {
+            dispatchWebKey("Enter", "Enter", 13, false)
+        }
+        findViewById<Button>(R.id.numBtnClear).setOnClickListener {
+            dispatchWebKey("a", "KeyA", 65, true)
+            webView.postDelayed({
+                dispatchWebKey("Backspace", "Backspace", 8, false)
+            }, 35L)
+        }
+        findViewById<Button>(R.id.numBtnClose).setOnClickListener {
+            numpadPanel.visibility = View.GONE
+            btnNumpad.setBackgroundColor(Color.TRANSPARENT)
+            updateHudToggleBadge()
         }
     }
 
-    private fun dispatchWebKey(key: String, code: String, keyCode: Int, ctrl: Boolean) {
+    private fun toggleModifier(name: String) {
+        val active = when (name) {
+            "ctrl" -> {
+                ctrlActive = !ctrlActive
+                btnCtrl.setBackgroundColor(if (ctrlActive) COLOR_ACTIVE_MOD else Color.TRANSPARENT)
+                ctrlActive
+            }
+            "shift" -> {
+                shiftActive = !shiftActive
+                btnShift.setBackgroundColor(if (shiftActive) COLOR_ACTIVE_MOD else Color.TRANSPARENT)
+                shiftActive
+            }
+            "alt" -> {
+                altActive = !altActive
+                btnAlt.setBackgroundColor(if (altActive) COLOR_ACTIVE_MOD else Color.TRANSPARENT)
+                altActive
+            }
+            else -> return
+        }
         webView.evaluateJavascript(
-            "window.__apkDispatchKey && window.__apkDispatchKey('$key','$code',$keyCode,$ctrl);",
+            "window.__apkSetModifier && window.__apkSetModifier(${JSONObject.quote(name)}, $active);",
+            null
+        )
+        updateHudToggleBadge()
+    }
+
+    private fun setTouchMode(mode: String, notifyJs: Boolean) {
+        touchMode = mode
+        val label = when (mode) {
+            "orbit" -> "لمس: دوران"
+            "pan" -> "لمس: تحريك"
+            "right" -> "لمس: يمين"
+            else -> "لمس: تحديد"
+        }
+        btnTouchMode.text = label
+        btnTouchMode.setBackgroundColor(if (mode == "select") Color.TRANSPARENT else COLOR_ACTIVE_TEAL)
+        if (notifyJs) {
+            webView.evaluateJavascript(
+                "window.__apkSetTouchMode && window.__apkSetTouchMode(${JSONObject.quote(mode)});",
+                null
+            )
+        }
+        updateHudToggleBadge()
+    }
+
+    private fun updateHudToggleBadge() {
+        val hasActive = ctrlActive || shiftActive || altActive || touchMode != "select" || numpadPanel.visibility == View.VISIBLE
+        btnHudToggle.text = if (hasActive) "أدوات*" else "أدوات"
+    }
+
+    private fun showNativeTextInputDialog() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val input = EditText(this).apply {
+            hint = "اكتب الرقم أو المعادلة أو الاسم..."
+            isSingleLine = true
+        }
+        container.addView(input)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("إدخال نص أو قيمة")
+            .setView(container)
+            .setPositiveButton("إرسال + Enter") { _, _ ->
+                val text = input.text?.toString().orEmpty()
+                if (text.isNotEmpty()) {
+                    typeWebText(text)
+                    val delayMs = (text.length * 22L + 40L).coerceAtMost(450L)
+                    webView.postDelayed({
+                        dispatchWebKey("Enter", "Enter", 13, false)
+                    }, delayMs)
+                }
+            }
+            .setNeutralButton("إرسال") { _, _ ->
+                val text = input.text?.toString().orEmpty()
+                if (text.isNotEmpty()) {
+                    typeWebText(text)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .create()
+
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        input.requestFocus()
+    }
+
+    private fun dispatchWebKey(
+        key: String,
+        code: String,
+        keyCode: Int,
+        ctrl: Boolean,
+        alt: Boolean = false,
+        shift: Boolean = false
+    ) {
+        webView.evaluateJavascript(
+            "window.__apkDispatchKey && window.__apkDispatchKey(${JSONObject.quote(key)}, ${JSONObject.quote(code)}, $keyCode, $ctrl, $alt, $shift);",
+            null
+        )
+    }
+
+    private fun typeWebText(text: String) {
+        webView.evaluateJavascript(
+            "window.__apkTypeText && window.__apkTypeText(${JSONObject.quote(text)});",
             null
         )
     }
@@ -329,7 +486,12 @@ class MainActivity : AppCompatActivity() {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // First send Escape to CAD canvas; double-press within 2s exits safely
+                if (numpadPanel.visibility == View.VISIBLE) {
+                    numpadPanel.visibility = View.GONE
+                    btnNumpad.setBackgroundColor(Color.TRANSPARENT)
+                    updateHudToggleBadge()
+                    return
+                }
                 val now = System.currentTimeMillis()
                 if (now - lastBackPressMs < 2000L) {
                     finish()
@@ -338,7 +500,7 @@ class MainActivity : AppCompatActivity() {
                     dispatchWebKey("Escape", "Escape", 27, false)
                     Toast.makeText(
                         this@MainActivity,
-                        "Esc sent — press Back again to exit",
+                        "تم إرسال Esc - اضغط رجوع مرة أخرى للخروج",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -385,10 +547,17 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {
                     Toast.makeText(
                         this@MainActivity,
-                        "Export error: ${e.message}",
+                        "خطأ في التصدير: ${e.message}",
                         Toast.LENGTH_LONG
                     ).show()
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun onTouchModeChanged(mode: String) {
+            runOnUiThread {
+                setTouchMode(mode, notifyJs = false)
             }
         }
     }
@@ -426,5 +595,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val APP_DOMAIN = "appassets.androidplatform.net"
         private const val APP_ENTRY_URL = "https://$APP_DOMAIN/assets/web/index.html"
+        private val COLOR_ACTIVE_MOD = Color.parseColor("#1976D2")
+        private val COLOR_ACTIVE_TEAL = Color.parseColor("#00796B")
+        private val COLOR_ACTIVE_AMBER = Color.parseColor("#F57C00")
     }
 }

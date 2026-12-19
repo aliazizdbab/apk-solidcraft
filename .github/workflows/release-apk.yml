@@ -70,7 +70,10 @@ jobs:
           # Clean index.html for 100% offline APK
           idx_path = os.path.join(dest, "index.html")
           html = open(idx_path, "r", encoding="utf-8").read()
-          html = html.replace("<title>SolidCraft</title>", "<title>APK solidcraft</title>")
+          html = html.replace(
+              "<title>SolidCraft</title>",
+              '<title>APK solidcraft</title>\n  <script src="../android-input-bridge.js"></script>',
+          )
           html = re.sub(r"<script[^>]*cloudflareinsights\.com[^>]*></script>", "", html)
           html = re.sub(
               r"<script>\s*// Offline use and updates[\s\S]*?</script>",

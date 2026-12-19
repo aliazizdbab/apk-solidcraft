@@ -13,21 +13,378 @@
         android:focusable="true"
         android:focusableInTouchMode="true" />
 
+    <!-- Native floating CAD Numeric Keypad (tapping never hits the WebView canvas) -->
+    <LinearLayout
+        android:id="@+id/numpadPanel"
+        android:layout_width="244dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="12dp"
+        android:layout_marginBottom="58dp"
+        android:background="#EB1F242C"
+        android:clickable="true"
+        android:elevation="8dp"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:padding="8dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginBottom="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingHorizontal="4dp"
+                android:text="إدخال الأبعاد"
+                android:textColor="#E0E6EE"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/numBtnClear"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="#33EF5350"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="مسح الكل"
+                android:textAllCaps="false"
+                android:textColor="#FFCDD2"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/numBtnClose"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="32dp"
+                android:layout_height="30dp"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:text="✕"
+                android:textColor="#B0BEC5"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Row 1: 7 8 9 Backspace -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/numBtn7"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="7"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtn8"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="8"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtn9"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="9"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtnBack"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="#4E342E"
+                android:minWidth="0dp"
+                android:text="⌫"
+                android:textColor="#FFAB91"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- Row 2: 4 5 6 Tab -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/numBtn4"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="4"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtn5"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="5"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtn6"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="6"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtnTab"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="#283593"
+                android:minWidth="0dp"
+                android:text="Tab"
+                android:textAllCaps="false"
+                android:textColor="#C5CAE9"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Row 3: 1 2 3 Enter -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/numBtn1"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="1"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtn2"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="2"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtn3"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="3"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtnEnter"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="#1B5E20"
+                android:minWidth="0dp"
+                android:text="Enter"
+                android:textAllCaps="false"
+                android:textColor="#C8E6C9"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Row 4: 0 . - + -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/numBtn0"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:text="0"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtnDot"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#262C36"
+                android:minWidth="0dp"
+                android:text="."
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/numBtnMinus"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#262C36"
+                android:minWidth="0dp"
+                android:text="-"
+                android:textColor="#90CAF9"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/numBtnPlus"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="#262C36"
+                android:minWidth="0dp"
+                android:text="+"
+                android:textColor="#90CAF9"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- Row 5: * / ( ) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/numBtnMul"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#262C36"
+                android:minWidth="0dp"
+                android:text="*"
+                android:textColor="#90CAF9"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/numBtnDiv"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#262C36"
+                android:minWidth="0dp"
+                android:text="/"
+                android:textColor="#90CAF9"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/numBtnLParen"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="#262C36"
+                android:minWidth="0dp"
+                android:text="("
+                android:textColor="#B0BEC5"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/numBtnRParen"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="#262C36"
+                android:minWidth="0dp"
+                android:text=")"
+                android:textColor="#B0BEC5"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Collapsible touch-friendly CAD helper bar for phone & tablet -->
     <LinearLayout
         android:id="@+id/hudContainer"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="12dp"
-        android:gravity="center_vertical"
+        android:layout_gravity="bottom"
+        android:layout_margin="10dp"
+        android:gravity="end|center_vertical"
         android:orientation="horizontal">
 
         <HorizontalScrollView
             android:id="@+id/hudToolsScroll"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:fillViewport="false"
             android:scrollbars="none"
             android:visibility="gone">
 
@@ -40,6 +397,118 @@
                 android:orientation="horizontal"
                 android:padding="4dp">
 
+                <!-- Sticky modifier toggles -->
+                <Button
+                    android:id="@+id/btnCtrl"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="44dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="Ctrl"
+                    android:textAllCaps="false"
+                    android:textColor="#ECEFF1"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnShift"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="44dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="Shift"
+                    android:textAllCaps="false"
+                    android:textColor="#ECEFF1"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnAlt"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="40dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="Alt"
+                    android:textAllCaps="false"
+                    android:textColor="#ECEFF1"
+                    android:textSize="12sp" />
+
+                <!-- Dimension & command keys -->
+                <Button
+                    android:id="@+id/btnNumpad"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="44dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="123"
+                    android:textAllCaps="false"
+                    android:textColor="#FFE082"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnTab"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="42dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="Tab"
+                    android:textAllCaps="false"
+                    android:textColor="#C5CAE9"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnEnter"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="46dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="Enter"
+                    android:textAllCaps="false"
+                    android:textColor="#A5D6A7"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnEsc"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="42dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="Esc"
+                    android:textAllCaps="false"
+                    android:textColor="#FFB74D"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnText"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="44dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="نص"
+                    android:textAllCaps="false"
+                    android:textColor="#90CAF9"
+                    android:textSize="12sp" />
+
+                <!-- Touch mode switcher -->
+                <Button
+                    android:id="@+id/btnTouchMode"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="68dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="لمس: تحديد"
+                    android:textAllCaps="false"
+                    android:textColor="#80CBC4"
+                    android:textSize="12sp" />
+
+                <!-- Editing, UI zoom, and system controls -->
                 <Button
                     android:id="@+id/btnUndo"
                     style="?android:attr/borderlessButtonStyle"
@@ -47,7 +516,7 @@
                     android:layout_height="36dp"
                     android:minWidth="44dp"
                     android:paddingHorizontal="8dp"
-                    android:text="Undo"
+                    android:text="تراجع"
                     android:textAllCaps="false"
                     android:textColor="#F0F2F5"
                     android:textSize="12sp" />
@@ -59,21 +528,9 @@
                     android:layout_height="36dp"
                     android:minWidth="44dp"
                     android:paddingHorizontal="8dp"
-                    android:text="Redo"
+                    android:text="إعادة"
                     android:textAllCaps="false"
                     android:textColor="#F0F2F5"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btnEsc"
-                    style="?android:attr/borderlessButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:minWidth="44dp"
-                    android:paddingHorizontal="8dp"
-                    android:text="Esc"
-                    android:textAllCaps="false"
-                    android:textColor="#FFB74D"
                     android:textSize="12sp" />
 
                 <Button
@@ -83,21 +540,33 @@
                     android:layout_height="36dp"
                     android:minWidth="44dp"
                     android:paddingHorizontal="8dp"
-                    android:text="Del"
+                    android:text="حذف"
                     android:textAllCaps="false"
                     android:textColor="#EF5350"
                     android:textSize="12sp" />
 
                 <Button
-                    android:id="@+id/btnKeyboard"
+                    android:id="@+id/btnZoomIn"
                     style="?android:attr/borderlessButtonStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="36dp"
-                    android:minWidth="44dp"
-                    android:paddingHorizontal="8dp"
-                    android:text="Keys"
+                    android:minWidth="38dp"
+                    android:paddingHorizontal="7dp"
+                    android:text="A+"
                     android:textAllCaps="false"
-                    android:textColor="#90CAF9"
+                    android:textColor="#E1BEE7"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnZoomOut"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="38dp"
+                    android:paddingHorizontal="7dp"
+                    android:text="A-"
+                    android:textAllCaps="false"
+                    android:textColor="#E1BEE7"
                     android:textSize="12sp" />
 
                 <Button
@@ -107,7 +576,7 @@
                     android:layout_height="36dp"
                     android:minWidth="44dp"
                     android:paddingHorizontal="8dp"
-                    android:text="Rot"
+                    android:text="تدوير"
                     android:textAllCaps="false"
                     android:textColor="#A5D6A7"
                     android:textSize="12sp" />
@@ -119,7 +588,7 @@
                     android:layout_height="36dp"
                     android:minWidth="44dp"
                     android:paddingHorizontal="8dp"
-                    android:text="Full"
+                    android:text="شاشة"
                     android:textAllCaps="false"
                     android:textColor="#CE93D8"
                     android:textSize="12sp" />
@@ -131,7 +600,7 @@
                     android:layout_height="36dp"
                     android:minWidth="44dp"
                     android:paddingHorizontal="8dp"
-                    android:text="Upd"
+                    android:text="تحديث"
                     android:textAllCaps="false"
                     android:textColor="#80DEEA"
                     android:textSize="12sp" />
@@ -141,15 +610,15 @@
         <Button
             android:id="@+id/btnHudToggle"
             style="?android:attr/borderlessButtonStyle"
-            android:layout_width="44dp"
+            android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:background="#CC1E222A"
-            android:minWidth="44dp"
-            android:padding="0dp"
-            android:text="CAD"
+            android:minWidth="52dp"
+            android:paddingHorizontal="10dp"
+            android:text="أدوات"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
 </FrameLayout>
