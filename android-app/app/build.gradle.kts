@@ -25,8 +25,8 @@ android {
         applicationId = "io.solidcraft.apk"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("appVersionCode")?.toString()?.toIntOrNull()) ?: 6704
-        versionName = project.findProperty("appVersionName")?.toString() ?: "0.67.4"
+        versionCode = (project.findProperty("appVersionCode")?.toString()?.toIntOrNull()) ?: 6705
+        versionName = project.findProperty("appVersionName")?.toString() ?: "0.67.5"
         buildConfigField("String", "GITHUB_REPO", "\"aliazizdbab/apk-solidcraft\"")
     }
 

@@ -21,8 +21,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,14 +41,17 @@ import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: SolidCraftWebView
     private lateinit var hudToolsScroll: HorizontalScrollView
     private lateinit var btnHudToggle: Button
     private lateinit var numpadPanel: LinearLayout
+    private lateinit var pcKeyboard: PcKeyboardHandle
     private lateinit var btnCtrl: Button
     private lateinit var btnShift: Button
     private lateinit var btnAlt: Button
     private lateinit var btnNumpad: Button
+    private lateinit var btnPcKeyboard: Button
     private lateinit var btnTouchMode: Button
     private lateinit var btnPenMode: Button
     private lateinit var updater: GitHubUpdater
@@ -117,6 +122,7 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
+        rootContainer = findViewById(R.id.rootContainer)
         webView = findViewById(R.id.webView)
         hudToolsScroll = findViewById(R.id.hudToolsScroll)
         btnHudToggle = findViewById(R.id.btnHudToggle)
@@ -125,11 +131,11 @@ class MainActivity : AppCompatActivity() {
         btnShift = findViewById(R.id.btnShift)
         btnAlt = findViewById(R.id.btnAlt)
         btnNumpad = findViewById(R.id.btnNumpad)
+        btnPcKeyboard = findViewById(R.id.btnPcKeyboard)
         btnTouchMode = findViewById(R.id.btnTouchMode)
         btnPenMode = findViewById(R.id.btnPenMode)
 
-        val root = findViewById<View>(R.id.rootContainer)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
             val imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime())
             v.setPadding(0, 0, 0, imeInsets.bottom)
             insets
@@ -138,10 +144,20 @@ class MainActivity : AppCompatActivity() {
         updater = GitHubUpdater(this)
 
         applySystemBars()
+        setupPcKeyboard()
         setupHudControls()
         setupNumpadControls()
         setupWebView()
         setupBackNavigation()
+
+        rootContainer.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)) {
+                rootContainer.post {
+                    FloatingPanelHelper.clampToParent(numpadPanel, rootContainer)
+                    FloatingPanelHelper.clampToParent(pcKeyboard.panel, rootContainer)
+                }
+            }
+        }
 
         if (savedInstanceState == null) {
             webView.loadUrl(APP_ENTRY_URL)
@@ -273,7 +289,22 @@ class MainActivity : AppCompatActivity() {
         btnNumpad.setOnClickListener {
             val show = numpadPanel.visibility != View.VISIBLE
             numpadPanel.visibility = if (show) View.VISIBLE else View.GONE
+            if (show) {
+                numpadPanel.bringToFront()
+                rootContainer.post { FloatingPanelHelper.clampToParent(numpadPanel, rootContainer) }
+            }
             btnNumpad.setBackgroundColor(if (show) COLOR_ACTIVE_AMBER else Color.TRANSPARENT)
+            updateHudToggleBadge()
+        }
+
+        btnPcKeyboard.setOnClickListener {
+            val show = pcKeyboard.panel.visibility != View.VISIBLE
+            pcKeyboard.panel.visibility = if (show) View.VISIBLE else View.GONE
+            if (show) {
+                pcKeyboard.panel.bringToFront()
+                rootContainer.post { FloatingPanelHelper.clampToParent(pcKeyboard.panel, rootContainer) }
+            }
+            btnPcKeyboard.setBackgroundColor(if (show) COLOR_ACTIVE_AMBER else Color.TRANSPARENT)
             updateHudToggleBadge()
         }
 
@@ -360,7 +391,73 @@ class MainActivity : AppCompatActivity() {
         updateHudToggleBadge()
     }
 
+    private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
+
+    private fun setupPcKeyboard() {
+        pcKeyboard = PcKeyboardBuilder.build(
+            context = this,
+            onPrintableKey = { base, shifted, code, keyCode ->
+                val effective = if (shiftActive) shifted else base
+                webView.evaluateJavascript(
+                    "window.__apkPressPcKey && window.__apkPressPcKey(${JSONObject.quote(effective)}, ${JSONObject.quote(code)}, $keyCode, true);",
+                    null
+                )
+            },
+            onSpecialKey = { key, code, keyCode ->
+                webView.evaluateJavascript(
+                    "window.__apkPressPcKey && window.__apkPressPcKey(${JSONObject.quote(key)}, ${JSONObject.quote(code)}, $keyCode, false);",
+                    null
+                )
+                if (key == "Escape" && (touchMode == "orbit" || touchMode == "pan" || touchMode == "zoom")) {
+                    setTouchMode("select", notifyJs = true)
+                }
+            },
+            onToggleModifier = { modName ->
+                toggleModifier(modName)
+            }
+        )
+        rootContainer.addView(pcKeyboard.panel)
+
+        val minW = dpToPx(300)
+        val maxW = dpToPx(760)
+        val minH = dpToPx(175)
+        val maxH = dpToPx(380)
+
+        FloatingPanelHelper.attachDragHandle(pcKeyboard.panel, pcKeyboard.dragHeader, rootContainer)
+        FloatingPanelHelper.attachResizeHandle(pcKeyboard.panel, pcKeyboard.resizeGrip, rootContainer, minW, maxW, minH, maxH)
+
+        pcKeyboard.btnSmaller.setOnClickListener {
+            FloatingPanelHelper.stepResize(pcKeyboard.panel, rootContainer, -dpToPx(44), -dpToPx(22), minW, maxW, minH, maxH)
+        }
+        pcKeyboard.btnLarger.setOnClickListener {
+            FloatingPanelHelper.stepResize(pcKeyboard.panel, rootContainer, dpToPx(44), dpToPx(22), minW, maxW, minH, maxH)
+        }
+        pcKeyboard.btnClose.setOnClickListener {
+            pcKeyboard.panel.visibility = View.GONE
+            btnPcKeyboard.setBackgroundColor(Color.TRANSPARENT)
+            updateHudToggleBadge()
+        }
+        pcKeyboard.updateModifierHighlights(ctrlActive, shiftActive, altActive)
+    }
+
     private fun setupNumpadControls() {
+        val minW = dpToPx(200)
+        val maxW = dpToPx(420)
+        val minH = dpToPx(200)
+        val maxH = dpToPx(420)
+
+        val dragHeader = findViewById<View>(R.id.numpadDragHeader)
+        val resizeGrip = findViewById<TextView>(R.id.numpadResizeGrip)
+        FloatingPanelHelper.attachDragHandle(numpadPanel, dragHeader, rootContainer)
+        FloatingPanelHelper.attachResizeHandle(numpadPanel, resizeGrip, rootContainer, minW, maxW, minH, maxH)
+
+        findViewById<Button>(R.id.numBtnSmaller).setOnClickListener {
+            FloatingPanelHelper.stepResize(numpadPanel, rootContainer, -dpToPx(28), -dpToPx(28), minW, maxW, minH, maxH)
+        }
+        findViewById<Button>(R.id.numBtnLarger).setOnClickListener {
+            FloatingPanelHelper.stepResize(numpadPanel, rootContainer, dpToPx(28), dpToPx(28), minW, maxW, minH, maxH)
+        }
+
         val charButtons = listOf(
             R.id.numBtn0 to "0",
             R.id.numBtn1 to "1",
@@ -431,6 +528,7 @@ class MainActivity : AppCompatActivity() {
             "window.__apkSetModifier && window.__apkSetModifier(${JSONObject.quote(name)}, $active);",
             null
         )
+        pcKeyboard.updateModifierHighlights(ctrlActive, shiftActive, altActive)
         updateHudToggleBadge()
     }
 
@@ -455,7 +553,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateHudToggleBadge() {
-        val hasActive = ctrlActive || shiftActive || altActive || touchMode != "select" || numpadPanel.visibility == View.VISIBLE
+        val hasActive = ctrlActive || shiftActive || altActive ||
+            touchMode != "select" ||
+            numpadPanel.visibility == View.VISIBLE ||
+            pcKeyboard.panel.visibility == View.VISIBLE
         btnHudToggle.text = if (hasActive) "أدوات*" else "أدوات"
     }
 
@@ -522,6 +623,12 @@ class MainActivity : AppCompatActivity() {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (pcKeyboard.panel.visibility == View.VISIBLE) {
+                    pcKeyboard.panel.visibility = View.GONE
+                    btnPcKeyboard.setBackgroundColor(Color.TRANSPARENT)
+                    updateHudToggleBadge()
+                    return
+                }
                 if (numpadPanel.visibility == View.VISIBLE) {
                     numpadPanel.visibility = View.GONE
                     btnNumpad.setBackgroundColor(Color.TRANSPARENT)

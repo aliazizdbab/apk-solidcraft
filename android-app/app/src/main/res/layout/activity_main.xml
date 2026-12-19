@@ -13,11 +13,11 @@
         android:focusable="true"
         android:focusableInTouchMode="true" />
 
-    <!-- Native floating CAD Numeric Keypad (tapping never hits the WebView canvas) -->
+    <!-- Native floating CAD Numeric Keypad (draggable, resizable, never hits the WebView canvas) -->
     <LinearLayout
         android:id="@+id/numpadPanel"
-        android:layout_width="244dp"
-        android:layout_height="wrap_content"
+        android:layout_width="256dp"
+        android:layout_height="264dp"
         android:layout_gravity="bottom|start"
         android:layout_marginStart="12dp"
         android:layout_marginBottom="58dp"
@@ -26,12 +26,15 @@
         android:elevation="8dp"
         android:focusable="true"
         android:orientation="vertical"
-        android:padding="8dp"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="2dp"
         android:visibility="gone">
 
         <LinearLayout
+            android:id="@+id/numpadDragHeader"
             android:layout_width="match_parent"
-            android:layout_height="32dp"
+            android:layout_height="30dp"
             android:layout_marginBottom="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
@@ -40,21 +43,50 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:paddingHorizontal="4dp"
-                android:text="إدخال الأبعاد"
+                android:paddingHorizontal="2dp"
+                android:text="⠿ الأبعاد"
                 android:textColor="#E0E6EE"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
             <Button
+                android:id="@+id/numBtnSmaller"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="28dp"
+                android:layout_height="26dp"
+                android:layout_marginEnd="3dp"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:text="-"
+                android:textColor="#CFD8DC"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/numBtnLarger"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="28dp"
+                android:layout_height="26dp"
+                android:layout_marginEnd="3dp"
+                android:background="#2E3540"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:text="+"
+                android:textColor="#CFD8DC"
+                android:textSize="12sp" />
+
+            <Button
                 android:id="@+id/numBtnClear"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
-                android:layout_height="30dp"
+                android:layout_height="26dp"
                 android:background="#33EF5350"
                 android:minWidth="0dp"
-                android:paddingHorizontal="8dp"
-                android:text="مسح الكل"
+                android:minHeight="0dp"
+                android:paddingHorizontal="6dp"
+                android:text="مسح"
                 android:textAllCaps="false"
                 android:textColor="#FFCDD2"
                 android:textSize="11sp" />
@@ -62,20 +94,24 @@
             <Button
                 android:id="@+id/numBtnClose"
                 style="?android:attr/borderlessButtonStyle"
-                android:layout_width="32dp"
-                android:layout_height="30dp"
+                android:layout_width="28dp"
+                android:layout_height="26dp"
+                android:layout_marginStart="3dp"
+                android:background="#3E2723"
                 android:minWidth="0dp"
+                android:minHeight="0dp"
                 android:padding="0dp"
                 android:text="✕"
-                android:textColor="#B0BEC5"
-                android:textSize="13sp" />
+                android:textColor="#FFAB91"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Row 1: 7 8 9 Backspace -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="0dp"
             android:layout_marginBottom="4dp"
+            android:layout_weight="1"
             android:orientation="horizontal">
 
             <Button
@@ -133,8 +169,9 @@
         <!-- Row 2: 4 5 6 Tab -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="0dp"
             android:layout_marginBottom="4dp"
+            android:layout_weight="1"
             android:orientation="horizontal">
 
             <Button
@@ -193,8 +230,9 @@
         <!-- Row 3: 1 2 3 Enter -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="0dp"
             android:layout_marginBottom="4dp"
+            android:layout_weight="1"
             android:orientation="horizontal">
 
             <Button
@@ -253,8 +291,9 @@
         <!-- Row 4: 0 . - + -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="0dp"
             android:layout_marginBottom="4dp"
+            android:layout_weight="1"
             android:orientation="horizontal">
 
             <Button
@@ -312,7 +351,8 @@
         <!-- Row 5: * / ( ) -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="36dp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:orientation="horizontal">
 
             <Button
@@ -365,6 +405,30 @@
                 android:text=")"
                 android:textColor="#B0BEC5"
                 android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="18dp"
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingEnd="4dp"
+                android:text="اسحب الزاوية لتغيير الحجم"
+                android:textColor="#78909C"
+                android:textSize="9sp" />
+
+            <TextView
+                android:id="@+id/numpadResizeGrip"
+                android:layout_width="28dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="◢"
+                android:textColor="#90CAF9"
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -443,6 +507,18 @@
                     android:minWidth="44dp"
                     android:paddingHorizontal="8dp"
                     android:text="123"
+                    android:textAllCaps="false"
+                    android:textColor="#FFE082"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnPcKeyboard"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:minWidth="50dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="كيبورد"
                     android:textAllCaps="false"
                     android:textColor="#FFE082"
                     android:textSize="12sp" />

@@ -135,6 +135,29 @@
         dispatchKeyEvent('keyup', key, code, keyCode, !!ctrl, !!alt, !!shift);
     };
 
+    window.__apkPressPcKey = function (key, code, keyCode, printable) {
+        if (!printable || modState.ctrl || modState.alt) {
+            dispatchKeyEvent('keydown', key, code, keyCode, false, false, false);
+            dispatchKeyEvent('keyup', key, code, keyCode, false, false, false);
+            return;
+        }
+        const ch = String(key);
+        const active = document.activeElement;
+        const isInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+        if (isInput) {
+            active.value = (active.value || '') + ch;
+            active.dispatchEvent(new InputEvent('input', {
+                data: ch,
+                inputType: 'insertText',
+                bubbles: true,
+                cancelable: false
+            }));
+        } else {
+            dispatchKeyEvent('keydown', ch, code, keyCode, false, false, modState.shift);
+            dispatchKeyEvent('keyup', ch, code, keyCode, false, false, modState.shift);
+        }
+    };
+
     function sendSingleChar(ch) {
         const active = document.activeElement;
         const isInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
