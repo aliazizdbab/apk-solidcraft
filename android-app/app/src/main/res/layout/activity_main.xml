@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="#343840">
 
-    <WebView
+    <io.solidcraft.apk.SolidCraftWebView
         android:id="@+id/webView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -495,7 +495,7 @@
                     android:textColor="#90CAF9"
                     android:textSize="12sp" />
 
-                <!-- Touch mode switcher -->
+                <!-- Touch mode switcher & S Pen palm rejection -->
                 <Button
                     android:id="@+id/btnTouchMode"
                     style="?android:attr/borderlessButtonStyle"
@@ -506,6 +506,19 @@
                     android:text="لمس: تحديد"
                     android:textAllCaps="false"
                     android:textColor="#80CBC4"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnPenMode"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:background="#1565C0"
+                    android:minWidth="62dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="قلم: ذكي"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
                     android:textSize="12sp" />
 
                 <!-- Editing, UI zoom, and system controls -->

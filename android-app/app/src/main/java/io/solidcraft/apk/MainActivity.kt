@@ -39,7 +39,7 @@ import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
+    private lateinit var webView: SolidCraftWebView
     private lateinit var hudToolsScroll: HorizontalScrollView
     private lateinit var btnHudToggle: Button
     private lateinit var numpadPanel: LinearLayout
@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAlt: Button
     private lateinit var btnNumpad: Button
     private lateinit var btnTouchMode: Button
+    private lateinit var btnPenMode: Button
     private lateinit var updater: GitHubUpdater
 
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
@@ -60,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private var shiftActive = false
     private var altActive = false
     private var touchMode = "select"
+    private var palmRejectionEnabled = true
 
     private val openFileLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -124,6 +126,7 @@ class MainActivity : AppCompatActivity() {
         btnAlt = findViewById(R.id.btnAlt)
         btnNumpad = findViewById(R.id.btnNumpad)
         btnTouchMode = findViewById(R.id.btnTouchMode)
+        btnPenMode = findViewById(R.id.btnPenMode)
 
         val root = findViewById<View>(R.id.rootContainer)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -156,6 +159,18 @@ class MainActivity : AppCompatActivity() {
         webView.setBackgroundColor(Color.parseColor("#343840"))
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
+        webView.isLongClickable = false
+        webView.setOnLongClickListener { true }
+        webView.isHapticFeedbackEnabled = false
+        webView.palmRejectionEnabled = palmRejectionEnabled
+        webView.onPenBarrelChanged = { held ->
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.__apkSetPenBarrel && window.__apkSetPenBarrel($held);",
+                    null
+                )
+            }
+        }
 
         with(webView.settings) {
             javaScriptEnabled = true
@@ -208,7 +223,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 // android-input-bridge.js is loaded before WASM; only sync current HUD state here.
                 webView.evaluateJavascript(
-                    "window.__apkSyncState && window.__apkSyncState($ctrlActive, $shiftActive, $altActive, ${JSONObject.quote(touchMode)});",
+                    "window.__apkSyncState && window.__apkSyncState($ctrlActive, $shiftActive, $altActive, ${JSONObject.quote(touchMode)}, $palmRejectionEnabled);",
                     null
                 )
             }
@@ -283,6 +298,22 @@ class MainActivity : AppCompatActivity() {
                 else -> "select"
             }
             setTouchMode(next, notifyJs = true)
+        }
+
+        btnPenMode.setOnClickListener {
+            palmRejectionEnabled = !palmRejectionEnabled
+            webView.palmRejectionEnabled = palmRejectionEnabled
+            btnPenMode.text = if (palmRejectionEnabled) "قلم: ذكي" else "قلم: عادي"
+            btnPenMode.setBackgroundColor(if (palmRejectionEnabled) COLOR_ACTIVE_MOD else Color.TRANSPARENT)
+            webView.evaluateJavascript(
+                "window.__apkSetPalmRejection && window.__apkSetPalmRejection($palmRejectionEnabled);",
+                null
+            )
+            Toast.makeText(
+                this,
+                if (palmRejectionEnabled) "حماية راحة اليد للقلم: مفعّلة" else "حماية راحة اليد للقلم: متوقفة",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         findViewById<Button>(R.id.btnUndo).setOnClickListener {
