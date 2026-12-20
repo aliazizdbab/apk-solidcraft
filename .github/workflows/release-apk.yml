@@ -157,9 +157,18 @@ jobs:
 
       - name: Decode signing keystore
         if: steps.check.outputs.should_build == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        shell: python3 {0}
         run: |
-          mkdir -p keystore
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > keystore/apk-solidcraft-release.jks
+          import base64, os
+          os.makedirs("keystore", exist_ok=True)
+          raw = os.environ["KEYSTORE_BASE64"].lstrip("\ufeff").strip()
+          raw = "".join(raw.split())
+          data = base64.b64decode(raw)
+          with open("keystore/apk-solidcraft-release.jks", "wb") as f:
+              f.write(data)
+          print(f"Decoded keystore: {len(data)} bytes")
 
       - name: Build signed Release APK
         if: steps.check.outputs.should_build == 'true'
